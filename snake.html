@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Змейка: Студенческие Будни</title>
+    <style>
+        body {
+            margin: 0; height: 100vh; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; background: #111;
+            font-family: 'Courier New', Courier, monospace; color: #0f0;
+            overflow: hidden;
+        }
+        .stats-container { display: flex; gap: 20px; margin-bottom: 5px; }
+        #score, #semesters { font-size: 24px; text-shadow: 0 0 10px #0f0; }
+        #semesters { color: #ff00ff; text-shadow: 0 0 10px #ff00ff; }
+        #timer { font-size: 20px; color: #ff0; margin-bottom: 15px; }
+        
+        .game-wrapper { position: relative; line-height: 0; }
+        canvas { border: 4px solid #0f0; background: #000; image-rendering: pixelated; box-shadow: 0 0 20px rgba(0,255,0,0.2); }
+        
+        #gameOverScreen, #winScreen, #nameModal {
+            display: none; position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95);
+            flex-direction: column; align-items: center; justify-content: center;
+            color: #fff; text-align: center; z-index: 200; border: 4px solid #f00;
+            box-sizing: border-box; padding: 30px; line-height: 1.4;
+        }
+        #winScreen { border-color: #0f0; }
+        #nameModal { display: flex; border-color: #ff0; }
+
+        .leaderboard {
+            margin-top: 15px; width: 100%; max-width: 300px;
+            border-top: 1px dashed #0f0; padding-top: 10px; font-size: 14px;
+        }
+        .leader-row { display: flex; justify-content: space-between; margin: 2px 0; color: #0f0; }
+
+        button {
+            margin-top: 5px; padding: 12px 28px; font-size: 18px;
+            background: #0f0; border: none; cursor: pointer; font-weight: bold;
+            font-family: inherit; transition: 0.3s;
+        }
+        button:hover { background: #fff; transform: scale(1.05); }
+        #restartBtn, #restartBtnWin { background: #f00; color: #fff; }
+
+        #changeNameBtn {
+            position: absolute; top: 10px; left: 10px; padding: 5px;
+            font-size: 10px; background: #222; color: #0f0; border: 1px solid #0f0;
+        }
+
+        #debugPanel {
+            display: none; position: absolute; top: 10px; right: 10px;
+            background: rgba(0, 40, 0, 0.9); border: 1px solid #0f0;
+            padding: 10px; color: #0f0; font-size: 12px; z-index: 300;
+        }
+        #debugPanel input { background: #000; border: 1px solid #0f0; color: #0f0; width: 50px; }
+        .exp-row { margin-top: 10px; padding-top: 5px; border-top: 1px dashed #0f0; color: #ff0; }
+        .debug-triggers { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .debug-triggers button { padding: 4px; font-size: 9px; margin: 0; background: #333; color: #0f0; border: 1px solid #0f0; }
+    </style>
+</head>
+<body>
+    <button id="changeNameBtn" onclick="showNameModal()">СМЕНИТЬ НИК</button>
+
+    <div id="debugPanel">
+        <b>DEBUG MODE</b><br>
+        <div>Время (сек): <input type="number" id="debugTime" value="0"></div>
+        <div>Семестр: <input type="number" id="debugSem" value="1"></div>
+        <div class="exp-row">
+            <label><input type="checkbox" id="expToggle"> EXP FUNCTIONS</label>
+        </div>
+        <button id="applyDebug" style="padding:2px 5px; font-size:10px; margin-top:5px;">ПРИМЕНИТЬ</button>
+        
+        <div class="exp-row"><b>TRIGGER SCREENS</b></div>
+        <div class="debug-triggers">
+            <button onclick="showGameOver('Змейка отчислена за долги.', 'ОТЧИСЛЕНА')">Хвосты</button>
+            <button onclick="showGameOver('Змейку призвали на срочную службу.', 'ПРИЗЫВ')">Повестка</button>
+            <button onclick="showGameOver('Змейка подписала контракт и уехала на СВО.', 'КОНТРАКТ')">СВО</button>
+            <button onclick="score=1500; showWinScreen()">Красный диплом</button>
+            <button onclick="score=500; showWinScreen()">Синий диплом</button>
+        </div>
+    </div>
+
+    <div class="stats-container">
+        <div id="score">Счёт: 0</div>
+        <div id="semesters">Семестр: 1</div>
+    </div>
+    <div id="timer">Время: 0 сек</div>
+
+    <div class="game-wrapper">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        
+        <div id="nameModal">
+            <h1>КТО ТЫ, СТУДЕНТ?</h1>
+            <input type="text" id="playerNameInput" placeholder="Введите ник..." style="padding: 10px; font-family: inherit; text-align: center;">
+            <button onclick="saveName()">ПРИНЯТО</button>
+        </div>
+
+        <div id="gameOverScreen">
+            <h1 id="overTitle">ОТЧИСЛЕНА</h1>
+            <p id="overText">Змейка не сдала сессию.</p>
+            <div id="finalStats">
+                <div id="finalSem">Пройдено семестров: 1</div>
+                <div id="finalScore">Итоговый счёт: 0</div>
+            </div>
+            <div id="leaderboardOver" class="leaderboard"></div>
+            <button id="restartBtn">ПОПРОБОВАТЬ СНОВА</button>
+        </div>
+
+        <div id="winScreen">
+            <h1>ОБУЧЕНИЕ ЗАВЕРШЕНО!</h1>
+            <div id="diplomaContainer" class="diploma"></div>
+            <div id="finalStatsWin" style="margin-bottom: 20px;">
+                <div id="finalScoreWin">Итоговый счёт: 0</div>
+            </div>
+            <div id="leaderboardWin" class="leaderboard"></div>
+            <button id="restartBtnWin">НА МАГИСТРАТУРУ (ЗАНОВО)</button>
+        </div>
+    </div>
+
+    <button id="mainBtn">СТАРТ</button>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const semesterElement = document.getElementById("semesters");
+        const timerElement = document.getElementById("timer");
+        const mainBtn = document.getElementById("mainBtn");
+        const gameOverScreen = document.getElementById("gameOverScreen");
+        const winScreen = document.getElementById("winScreen");
+        const nameModal = document.getElementById("nameModal");
+        const expToggle = document.getElementById("expToggle");
+        
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+        const MAX_SEMESTERS = 8;
+
+        let snake, foods, dx, dy, score, timePassed, semesters, gameRunning, playerName = "Аноним";
+        let gameLoop, secondInterval, growthTimeout, foodTimeout;
+        let konamiIndex = 0;
+        const konamiCode = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+
+        const headImg = new Image(); headImg.src = "head.png";
+        const bodyImg = new Image(); bodyImg.src = "body.png";
+        const fImg1 = new Image(); fImg1.src = "food.png";
+        const fImg2 = new Image(); fImg2.src = "food2.png";
+        const fImg3 = new Image(); fImg3.src = "food3.png";
+        const noteImg = new Image(); noteImg.src = "note.png";
+        const note2Img = new Image(); note2Img.src = "note2.png";
+
+        function showNameModal() { 
+            gameRunning = false; 
+            nameModal.style.display = 'flex'; 
+            mainBtn.style.display = 'none';
+        }
+        function saveName() {
+            playerName = document.getElementById('playerNameInput').value || "Студент";
+            nameModal.style.display = 'none';
+            mainBtn.style.display = 'block';
+        }
+        function updateLeaderboard(score) {
+            let leaderboard = JSON.parse(localStorage.getItem('snakeLeaderboard') || '[]');
+            leaderboard.push({ name: playerName, score: score });
+            leaderboard.sort((a, b) => b.score - a.score);
+            leaderboard = leaderboard.slice(0, 5);
+            localStorage.setItem('snakeLeaderboard', JSON.stringify(leaderboard));
+            return leaderboard;
+        }
+        function drawLeaderboard(id, list) {
+            const container = document.getElementById(id);
+            container.innerHTML = '<b>ТОП ЛУЧШИХ:</b>';
+            list.forEach(item => {
+                container.innerHTML += `<div class="leader-row"><span>${item.name}</span><span>${item.score}</span></div>`;
+            });
+        }
+
+        function initGame() {
+            snake = [{x: 10, y: 10}, {x: 10, y: 11}, {x: 10, y: 12}];
+            foods = []; dx = 0; dy = -1;
+            score = 0; timePassed = 0; semesters = 1;
+            gameRunning = false;
+            scoreElement.textContent = `Счёт: 0`;
+            semesterElement.textContent = `Семестр: 1`;
+            timerElement.textContent = `Время: 0 сек`;
+            gameOverScreen.style.display = "none";
+            winScreen.style.display = "none";
+            mainBtn.style.display = "block";
+            mainBtn.textContent = "СТАРТ";
+            
+            clearInterval(gameLoop); clearInterval(secondInterval);
+            clearTimeout(growthTimeout); clearTimeout(foodTimeout);
+            gameLoop = null; secondInterval = null;
+            
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function getDifficulty() {
+            const s = semesters;
+            if (s === 1) return { growth: 10000, food: 5000, fastGrowth: 5000 };
+            if (s === 2) return { growth: 8000,  food: 5000, fastGrowth: 4000 };
+            if (s === 3) return { growth: 6000,  food: 4000, fastGrowth: 3000 };
+            if (s === 4) return { growth: 5000,  food: 4000, fastGrowth: 3000 };
+            if (s === 5) return { growth: 5000,  food: 4000, fastGrowth: 2000 };
+            if (s === 6) return { growth: 4000,  food: 3000, fastGrowth: 2000 };
+            if (s === 7) return { growth: 2000,  food: 2000, fastGrowth: 1000 };
+            return { growth: 1000, food: 1000, fastGrowth: 500 };
+        }
+
+        function drawRotatedImage(img, x, y, angle) {
+            ctx.save();
+            ctx.translate(x * gridSize + gridSize/2, y * gridSize + gridSize/2);
+            ctx.rotate(angle);
+            ctx.drawImage(img, -gridSize/2, -gridSize/2, gridSize, gridSize);
+            ctx.restore();
+        }
+
+        function getAngle(from, to) {
+            let diffX = to.x - from.x; let diffY = to.y - from.y;
+            if (diffX > 1) diffX = -1; else if (diffX < -1) diffX = 1;
+            if (diffY > 1) diffY = -1; else if (diffY < -1) diffY = 1;
+            return Math.atan2(diffY, diffX) + Math.PI / 2;
+        }
+
+        function spawnFood() {
+            if (!gameRunning) return;
+            if (timePassed >= 10) {
+                let newFood = { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount), level: 1, isDraft: false, isContract: false };
+                if (!snake.some(s => s.x === newFood.x && s.y === newFood.y)) {
+                    if (timePassed >= 20) {
+                        let merged = false;
+                        for (let f of foods) {
+                            if (!f.isDraft && !f.isContract && f.level < 3 && Math.abs(f.x - newFood.x) <= 1 && Math.abs(f.y - newFood.y) <= 1) {
+                                f.level++; merged = true;
+                                checkChainMerge(f); break;
+                            }
+                        }
+                        if (!merged) foods.push(newFood);
+                    } else foods.push(newFood);
+                }
+            }
+            if(expToggle.checked) checkContractForming();
+            foodTimeout = setTimeout(spawnFood, getDifficulty().food);
+        }
+
+        function triggerDraft() {
+            let l1Foods = foods.filter(f => f.level === 1 && !f.isDraft && !f.isContract);
+            if (l1Foods.length > 0) {
+                let target = l1Foods[Math.floor(Math.random() * l1Foods.length)];
+                target.isDraft = true;
+                setTimeout(() => {
+                    if (foods.includes(target) && target.isDraft) {
+                        target.isDraft = false; target.level = 3;
+                    }
+                }, 15000);
+            }
+        }
+
+        function checkContractForming() {
+            let drafts = foods.filter(f => f.isDraft);
+            let normals = foods.filter(f => !f.isDraft && !f.isContract);
+            for (let d of drafts) {
+                for (let n of normals) {
+                    if (Math.abs(d.x - n.x) <= 1 && Math.abs(d.y - n.y) <= 1) {
+                        d.isDraft = false; d.isContract = true;
+                        foods.splice(foods.indexOf(n), 1);
+                        setTimeout(() => {
+                            if (foods.includes(d) && d.isContract) {
+                                spawnExplosion(d.x, d.y);
+                                foods.splice(foods.indexOf(d), 1);
+                            }
+                        }, 15000);
+                        return;
+                    }
+                }
+            }
+        }
+
+        function spawnExplosion(cx, cy) {
+            for (let x = cx - 1; x <= cx + 1; x++) {
+                for (let y = cy - 1; y <= cy + 1; y++) {
+                    if (x >= 0 && x < tileCount && y >= 0 && y < tileCount) {
+                        let existing = foods.findIndex(f => f.x === x && f.y === y);
+                        if (existing !== -1) foods.splice(existing, 1);
+                        foods.push({ x, y, level: 3, isDraft: false, isContract: false });
+                    }
+                }
+            }
+        }
+
+        function checkChainMerge(foodItem) {
+            if (foodItem.level >= 3 || foodItem.isDraft || foodItem.isContract) return;
+            for (let f of foods) {
+                if (f !== foodItem && !f.isDraft && !f.isContract && f.level === foodItem.level && Math.abs(f.x - foodItem.x) <= 1 && Math.abs(f.y - foodItem.y) <= 1) {
+                    f.level++;
+                    foods.splice(foods.indexOf(foodItem), 1);
+                    checkChainMerge(f); break;
+                }
+            }
+        }
+
+        function handleGrowth() {
+            if (!gameRunning) return;
+            const tail = snake[snake.length - 1];
+            snake.push({ ...tail });
+            const diff = getDifficulty();
+            let delay = (timePassed > 25) ? diff.fastGrowth : diff.growth;
+            growthTimeout = setTimeout(handleGrowth, delay);
+        }
+
+        function startNewSemester(isManual = false) {
+            if (!isManual) {
+                if (semesters >= MAX_SEMESTERS) {
+                    showWinScreen();
+                    return;
+                }
+                semesters++;
+            }
+            semesterElement.textContent = `Семестр: ${semesters}`;
+            foods = []; timePassed = 0;
+            snake = [{x: 10, y: 10}, {x: 10, y: 11}, {x: 10, y: 12}];
+            dx = 0; dy = -1;
+            clearTimeout(growthTimeout); clearTimeout(foodTimeout);
+            if (gameRunning) { handleGrowth(); spawnFood(); }
+            refreshDisplay();
+        }
+
+        function draw() {
+            if (!gameRunning) return;
+            let head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            if (head.x < 0) head.x = tileCount - 1;
+            if (head.x >= tileCount) head.x = 0;
+            if (head.y < 0) head.y = tileCount - 1;
+            if (head.y >= tileCount) head.y = 0;
+
+            if (snake.some(s => s.x === head.x && s.y === head.y)) return showGameOver("Змейка отчислена за долги.", "ОТЧИСЛЕНА");
+
+            snake.unshift(head);
+            let ate = false;
+            for (let i = 0; i < foods.length; i++) {
+                if (head.x === foods[i].x && head.y === foods[i].y) {
+                    if (foods[i].isDraft) return showGameOver("Змейку призвали на срочную службу.", "ПРИЗЫВ");
+                    if (foods[i].isContract) return showGameOver("Змейка подписала контракт и уехала на СВО.", "КОНТРАКТ");
+                    
+                    let lvl = foods[i].level;
+                    score += (lvl * 10);
+                    scoreElement.textContent = `Счёт: ${score}`;
+                    let toRemove = (lvl === 1) ? 2 : (lvl === 2 ? 6 : 16);
+                    if (snake.length - toRemove < 3) { startNewSemester(); return; }
+                    else { for(let r=0; r < toRemove; r++) snake.pop(); }
+                    foods.splice(i, 1);
+                    ate = true; break;
+                }
+            }
+            if (!ate) snake.pop();
+
+            ctx.fillStyle = "black"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            foods.forEach(f => {
+                let img;
+                if (f.isContract) img = note2Img;
+                else if (f.isDraft) img = noteImg;
+                else img = (f.level === 1 ? fImg1 : (f.level === 2 ? fImg2 : fImg3));
+                ctx.drawImage(img, f.x * gridSize, f.y * gridSize, gridSize, gridSize);
+            });
+            snake.forEach((s, i) => {
+                if (i === 0) drawRotatedImage(headImg, s.x, s.y, Math.atan2(dy, dx) + Math.PI/2);
+                else drawRotatedImage(bodyImg, s.x, s.y, getAngle(s, snake[i-1]));
+            });
+        }
+
+        function showGameOver(text, title = "ОТЧИСЛЕНА") {
+            gameRunning = false;
+            clearInterval(gameLoop); clearInterval(secondInterval);
+            clearTimeout(growthTimeout); clearTimeout(foodTimeout);
+            gameLoop = null; 
+            
+            const list = updateLeaderboard(score);
+            drawLeaderboard('leaderboardOver', list);
+
+            document.getElementById("overTitle").textContent = title;
+            document.getElementById("overText").textContent = text;
+            document.getElementById("finalSem").textContent = `Пройдено семестров: ${semesters}`;
+            document.getElementById("finalScore").textContent = `Итоговый счёт: ${score}`;
+            gameOverScreen.style.display = "flex";
+            winScreen.style.display = "none";
+            mainBtn.style.display = "none";
+        }
+
+        function showWinScreen() {
+            gameRunning = false;
+            clearInterval(gameLoop); clearInterval(secondInterval);
+            clearTimeout(growthTimeout); clearTimeout(foodTimeout);
+            gameLoop = null;
+
+            const list = updateLeaderboard(score);
+            drawLeaderboard('leaderboardWin', list);
+
+            const diplomaContainer = document.getElementById("diplomaContainer");
+            if (score >= 1000) {
+                diplomaContainer.textContent = "КРАСНЫЙ ДИПЛОМ";
+                diplomaContainer.className = "diploma red-diploma";
+            } else {
+                diplomaContainer.textContent = "СИНИЙ ДИПЛОМ";
+                diplomaContainer.className = "diploma blue-diploma";
+            }
+
+            document.getElementById("finalScoreWin").textContent = `Итоговый счёт: ${score}`;
+            winScreen.style.display = "flex";
+            gameOverScreen.style.display = "none";
+            mainBtn.style.display = "none";
+        }
+
+        document.getElementById("restartBtn").onclick = initGame;
+        document.getElementById("restartBtnWin").onclick = initGame;
+
+        function updateTime() {
+            if (!gameRunning) return;
+            timePassed++;
+            refreshDisplay();
+            if (timePassed >= 60 && (timePassed - 60) % 30 === 0) triggerDraft();
+        }
+
+        function refreshDisplay() {
+            timerElement.textContent = `Время: ${timePassed} сек`;
+        }
+
+        document.getElementById("applyDebug").onclick = () => {
+            clearTimeout(growthTimeout); clearTimeout(foodTimeout);
+            semesters = parseInt(document.getElementById("debugSem").value) || 1;
+            timePassed = parseInt(document.getElementById("debugTime").value) || 0;
+            semesterElement.textContent = `Семестр: ${semesters}`;
+            refreshDisplay();
+            if (gameRunning) { handleGrowth(); spawnFood(); }
+        };
+
+        mainBtn.onclick = () => {
+            if (!gameRunning) {
+                gameRunning = true;
+                mainBtn.style.display = "none"; // Убираем кнопку совсем
+                if (!gameLoop) {
+                    gameLoop = setInterval(draw, 120);
+                    secondInterval = setInterval(updateTime, 1000);
+                }
+                handleGrowth(); spawnFood();
+            }
+        };
+
+        window.onkeydown = e => {
+            if (e.key === konamiCode[konamiIndex]) {
+                konamiIndex++;
+                if (konamiIndex === konamiCode.length) { debugPanel.style.display = "block"; konamiIndex = 0; }
+            } else konamiIndex = 0;
+            const k = e.key.toLowerCase();
+            if ((k === "w" || k === "arrowup") && dy !== 1) { dx = 0; dy = -1; }
+            else if ((k === "s" || k === "arrowdown") && dy !== -1) { dx = 0; dy = 1; }
+            else if ((k === "a" || k === "arrowleft") && dx !== 1) { dx = -1; dy = 0; }
+            else if ((k === "d" || k === "arrowright") && dx !== -1) { dx = 1; dy = 0; }
+        };
+
+        initGame();
+        window.onload = showNameModal;
+    </script>
+</body>
+</html>
